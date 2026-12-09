@@ -332,6 +332,7 @@ class DataPretest {
                     main,
                     handlerMap: resolved[ 'handlerMap' ],
                     resourceHandlerMap: resolved[ 'resourceHandlerMap' ],
+                    libraries: resolved[ 'libraries' ],
                     serverParams,
                     sharedLists,
                     fullOutput: true,
@@ -975,13 +976,13 @@ class DataPretest {
     // pause recovers the real result. Successes and non-429 failures return immediately,
     // so the happy path keeps zero added latency.
     static async #executeTestResilient( {
-        typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {},
+        typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
         serverParams = {}, sharedLists = {}, fullOutput = false,
         maxRetries = 3, baseDelayMs = 600
     } ) {
         const attempt = async ( n ) => {
             const result = await DataPretest.#executeTest( {
-                typedTest, schemaMain, handlerMap, resourceHandlerMap,
+                typedTest, schemaMain, handlerMap, resourceHandlerMap, libraries,
                 serverParams, sharedLists, fullOutput
             } )
             if( result[ 'status' ] === true ) { return result }
@@ -998,7 +999,7 @@ class DataPretest {
     // Primitive-aware dispatcher. Always returns
     // { status, error, output, durationMs, primitive } — never throws.
     static async #executeTest( {
-        typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {},
+        typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
         serverParams = {}, sharedLists = {}, fullOutput = false
     } ) {
         const startedAt = Date.now()
@@ -1052,7 +1053,8 @@ class DataPretest {
                     queryName,
                     userParams,
                     handlerMap: resourceHandlerMap,
-                    schemaRef
+                    schemaRef,
+                    libraries
                 } )
 
                 const struct = execResult && execResult[ 'struct' ]
@@ -1137,7 +1139,7 @@ class DataPretest {
 
 
     static async #runTypedTests( {
-        main, handlerMap = {}, resourceHandlerMap = {},
+        main, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
         serverParams = {}, sharedLists = {}, fullOutput = false, throttleMs = 0
     } ) {
         const typedTests = DataPretest.#getAllTestsTyped( { main } )
@@ -1155,6 +1157,7 @@ class DataPretest {
                     schemaMain: main,
                     handlerMap,
                     resourceHandlerMap,
+                    libraries,
                     serverParams,
                     sharedLists,
                     fullOutput
@@ -1204,11 +1207,11 @@ class DataPretest {
     // call-site parity but unused (the primitive-aware dispatcher never needed it);
     // throttleMs defaults to 0 for the on-demand primitive view.
     static async runTypedTests( {
-        main, schemaSource = null, handlerMap = {}, resourceHandlerMap = {},
+        main, schemaSource = null, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
         serverParams = {}, sharedLists = {}, fullOutput = false
     } ) {
         return await DataPretest.#runTypedTests( {
-            main, handlerMap, resourceHandlerMap, serverParams, sharedLists, fullOutput
+            main, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, fullOutput
         } )
     }
 
@@ -1284,7 +1287,14 @@ class DataPretest {
     // returned so the caller can still report a clean FAIL.
     static async #resolveHandlers( { main, handlersFn, filePath } ) {
         if( !handlersFn ) {
-            return { handlerMap: {}, resourceHandlerMap: {}, errors: [] }
+            // Resource-only schema: a DuckDB resource still needs its driver library.
+            try {
+                const { libraries } = await DataPretest.#resolveLibraries( { main, filePath } )
+
+                return { handlerMap: {}, resourceHandlerMap: {}, libraries, errors: [] }
+            } catch( libErr ) {
+                return { handlerMap: {}, resourceHandlerMap: {}, libraries: {}, errors: [ `DPT-004: Test failed (not counted as a working download): handler resolution failed: ${libErr.message}` ] }
+            }
         }
 
         try {
@@ -1300,28 +1310,8 @@ class DataPretest {
                 }
             }
 
-            const requiredLibraries = main[ 'requiredLibraries' ] === undefined ? [] : main[ 'requiredLibraries' ]
-            if( requiredLibraries.length > 0 ) {
-                const { resolveBase } = DataPretest.#resolveLibraryBase()
-                const baseRequire = createRequire( join( resolveBase, 'index.js' ) )
-                const schemaRequire = filePath ? createRequire( resolve( filePath ) ) : baseRequire
-                const { allowedRequire } = await DataPretest.#allowedLibrariesRequire()
-                const unresolved = []
-
-                await requiredLibraries
-                    .reduce( ( promise, lib ) => promise.then( async () => {
-                        const loaded = await DataPretest.#loadOneLibrary( { lib, allowedRequire, baseRequire, schemaRequire } )
-                        if( loaded[ 'status' ] === true ) {
-                            libraries[ lib ] = loaded[ 'module' ]
-                        } else {
-                            unresolved.push( lib )
-                        }
-                    } ), Promise.resolve() )
-
-                if( unresolved.length > 0 ) {
-                    throw new Error( `LIB-RESOLVE: required libraries not resolvable: ${unresolved.join( ', ' )}` )
-                }
-            }
+            const { libraries: resolvedLibraries } = await DataPretest.#resolveLibraries( { main, filePath } )
+            libraries = resolvedLibraries
 
             const tempHandlers = handlersFn( { sharedLists, libraries } )
             const allRouteNames = Object.keys( tempHandlers === undefined ? {} : tempHandlers )
@@ -1333,6 +1323,7 @@ class DataPretest {
             return {
                 handlerMap: created[ 'handlerMap' ] === undefined ? {} : created[ 'handlerMap' ],
                 resourceHandlerMap: created[ 'resourceHandlerMap' ] === undefined ? {} : created[ 'resourceHandlerMap' ],
+                libraries,
                 errors: []
             }
         } catch( resolveErr ) {
@@ -1341,9 +1332,40 @@ class DataPretest {
             return {
                 handlerMap: {},
                 resourceHandlerMap: {},
+                libraries: {},
                 errors: [ `DPT-004: Test failed (not counted as a working download): handler resolution failed: ${resolveErr.message}` ]
             }
         }
+    }
+
+
+    static async #resolveLibraries( { main, filePath } ) {
+        const libraries = {}
+
+        const requiredLibraries = main[ 'requiredLibraries' ] === undefined ? [] : main[ 'requiredLibraries' ]
+        if( requiredLibraries.length > 0 ) {
+            const { resolveBase } = DataPretest.#resolveLibraryBase()
+            const baseRequire = createRequire( join( resolveBase, 'index.js' ) )
+            const schemaRequire = filePath ? createRequire( resolve( filePath ) ) : baseRequire
+            const { allowedRequire } = await DataPretest.#allowedLibrariesRequire()
+            const unresolved = []
+
+            await requiredLibraries
+                .reduce( ( promise, lib ) => promise.then( async () => {
+                    const loaded = await DataPretest.#loadOneLibrary( { lib, allowedRequire, baseRequire, schemaRequire } )
+                    if( loaded[ 'status' ] === true ) {
+                        libraries[ lib ] = loaded[ 'module' ]
+                    } else {
+                        unresolved.push( lib )
+                    }
+                } ), Promise.resolve() )
+
+            if( unresolved.length > 0 ) {
+                throw new Error( `LIB-RESOLVE: required libraries not resolvable: ${unresolved.join( ', ' )}` )
+            }
+        }
+
+        return { libraries }
     }
 
 
