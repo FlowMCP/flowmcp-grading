@@ -27,7 +27,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "flowmcp": "github:FlowMCP/flowmcp-core#8dab10b884532128748046395c1f0b249b32569b",
+    "flowmcp": "github:FlowMCP/flowmcp-core#e18182f11ee2beae167544e2c07a92e215443ce2",
     "js-yaml": "^3.14.2"
   },
   "devDependencies": {
