@@ -2,6 +2,16 @@
 
 All notable changes to `flowmcp-grading` are documented here.
 
+## Unreleased
+
+### Fixed
+
+- **Pretest builds handlers the way core does** — `DataPretest` no longer calls a schema's
+  `handlers` factory itself to discover route names. Route names come from `main.tools`, and
+  `FlowMCP.createHandlers` receives `main` and the new `run( { resourcesFolder } )` parameter,
+  so factories that use the core environment manager can be graded. A failing factory is
+  reported as `DPT-004` with its coded cause.
+
 ## 2.5.0 — 2026-06-20 (Memo 141)
 
 ### Added

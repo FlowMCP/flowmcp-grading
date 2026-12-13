@@ -239,6 +239,7 @@ class DataPretest {
         toolName,
         main,
         handlersFn = null,
+        resourcesFolder,
         schemaSnapshotPath = null,
         serverParams = {},
         sharedLists = {},
@@ -317,6 +318,7 @@ class DataPretest {
             const resolved = await DataPretest.#resolveHandlers( {
                 main,
                 handlersFn,
+                resourcesFolder,
                 filePath: schemaSnapshotPath
             } )
             const handlerResolutionErrors = resolved[ 'errors' ]
@@ -1284,8 +1286,10 @@ class DataPretest {
     // Resolve handler maps from the schema handlers factory. Shared lists and
     // required libraries are resolved relative to the on-disk snapshot path. A
     // resolution failure is reported (no silent default), and empty maps are
-    // returned so the caller can still report a clean FAIL.
-    static async #resolveHandlers( { main, handlersFn, filePath } ) {
+    // returned so the caller can still report a clean FAIL. The factory runs exactly
+    // once, inside core, which freezes main and hands it an environment manager; route
+    // names come from main.tools, never from a trial call of the factory.
+    static async #resolveHandlers( { main, handlersFn, resourcesFolder, filePath } ) {
         if( !handlersFn ) {
             // Resource-only schema: a DuckDB resource still needs its driver library.
             try {
@@ -1313,11 +1317,10 @@ class DataPretest {
             const { libraries: resolvedLibraries } = await DataPretest.#resolveLibraries( { main, filePath } )
             libraries = resolvedLibraries
 
-            const tempHandlers = handlersFn( { sharedLists, libraries } )
-            const allRouteNames = Object.keys( tempHandlers === undefined ? {} : tempHandlers )
+            const routeNames = Object.keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
             const resources = main[ 'resources' ] === undefined ? {} : main[ 'resources' ]
             const created = FlowMCP.createHandlers( {
-                handlersFn, sharedLists, libraries, routeNames: allRouteNames, resources
+                handlersFn, main, sharedLists, libraries, routeNames, resources, resourcesFolder
             } )
 
             return {
