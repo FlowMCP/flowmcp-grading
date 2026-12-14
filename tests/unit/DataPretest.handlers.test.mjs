@@ -16,7 +16,7 @@ const createHandlersMock = jest.fn( () => ( {
 
 const fetchMock = jest.fn( async () => ( { status: true, messages: [], dataAsString: '{"value":1}' } ) )
 
-const { SkillValidator, SelectionValidator } = await import( 'flowmcp/v4' )
+const { LibraryLoader, SkillValidator, SelectionValidator } = await import( 'flowmcp/v4' )
 
 jest.unstable_mockModule( 'flowmcp', () => {
     return {
@@ -26,6 +26,7 @@ jest.unstable_mockModule( 'flowmcp', () => {
             resolveSharedLists: async () => ( { sharedLists: {} } ),
             createHandlers: createHandlersMock
         },
+        LibraryLoader,
         SkillValidator,
         SelectionValidator
     }
@@ -85,6 +86,30 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
         const out = await DataPretest.run( { namespace: 'x', toolName: 't', main: createMain(), handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
 
         expect( out.errors.some( ( message ) => message.startsWith( 'DPT-004' ) && message.includes( 'ENVM-043' ) ) ).toBe( true )
+
+        await rm( tempRoot, { recursive: true, force: true } )
+    } )
+
+
+    // Libraries go through the same core gate as `flowmcp call`: a Node built-in outside
+    // core's list is refused (SEC020) and never handed to the factory.
+    test( 'refuses a forbidden Node built-in in requiredLibraries (SEC020) before the factory runs', async () => {
+        const main = { ...createMain(), requiredLibraries: [ 'child_process' ] }
+        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
+
+        expect( out.errors.some( ( message ) => message.startsWith( 'DPT-004' ) && message.includes( 'SEC020' ) ) ).toBe( true )
+        expect( createHandlersMock ).not.toHaveBeenCalled()
+
+        await rm( tempRoot, { recursive: true, force: true } )
+    } )
+
+
+    test( 'hands an allowed Node built-in to the factory', async () => {
+        const main = { ...createMain(), requiredLibraries: [ 'zlib' ] }
+        await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
+
+        const [ [ args ] ] = createHandlersMock.mock.calls
+        expect( typeof args.libraries[ 'zlib' ].inflateRaw ).toBe( 'function' )
 
         await rm( tempRoot, { recursive: true, force: true } )
     } )

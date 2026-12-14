@@ -19,7 +19,8 @@
 
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
+
+import { ScannedImport } from 'flowmcp'
 
 import { PreConditionCheck } from './PreConditionCheck.mjs'
 import { SourceSnapshot } from './SourceSnapshot.mjs'
@@ -211,8 +212,7 @@ class AboutConsistencyCheck {
         const toolsNested = await Promise.all(
             listing.snapshots.map( async ( snap ) => {
                 try {
-                    const url = pathToFileURL( snap.path ).href
-                    const mod = await import( url )
+                    const { module: mod } = await ScannedImport.load( { filePath: snap.path, profile: 'schema' } )
                     const schemaObj = mod.main !== undefined ? mod.main : mod.schema
                     if( schemaObj === undefined || schemaObj.tools === undefined ) { return [] }
                     return Object.keys( schemaObj.tools )

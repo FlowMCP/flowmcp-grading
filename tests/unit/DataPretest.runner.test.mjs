@@ -29,7 +29,7 @@ const executeResourceMock = jest.fn( async () => {
     return resourceQueue.shift()
 } )
 
-const { SkillValidator, SelectionValidator } = await import( 'flowmcp/v4' )
+const { LibraryLoader, SkillValidator, SelectionValidator } = await import( 'flowmcp/v4' )
 
 jest.unstable_mockModule( 'flowmcp', () => {
     return {
@@ -39,6 +39,7 @@ jest.unstable_mockModule( 'flowmcp', () => {
             resolveSharedLists: async () => ( { sharedLists: {} } ),
             createHandlers: () => ( { handlerMap: {}, resourceHandlerMap: {} } )
         },
+        LibraryLoader,
         SkillValidator,
         SelectionValidator
     }

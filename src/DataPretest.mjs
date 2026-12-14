@@ -58,11 +58,9 @@
 import { readFile, writeFile, mkdir, readdir, rename } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
-import { createRequire } from 'node:module'
-import { pathToFileURL, fileURLToPath } from 'node:url'
 import { homedir } from 'node:os'
 
-import { FlowMCP, SkillValidator, SelectionValidator } from 'flowmcp'
+import { FlowMCP, LibraryLoader, SkillValidator, SelectionValidator } from 'flowmcp'
 
 import { HashGenerator } from './HashGenerator.mjs'
 
@@ -1293,7 +1291,7 @@ class DataPretest {
         if( !handlersFn ) {
             // Resource-only schema: a DuckDB resource still needs its driver library.
             try {
-                const { libraries } = await DataPretest.#resolveLibraries( { main, filePath } )
+                const { libraries } = await DataPretest.#resolveLibraries( { main } )
 
                 return { handlerMap: {}, resourceHandlerMap: {}, libraries, errors: [] }
             } catch( libErr ) {
@@ -1314,7 +1312,7 @@ class DataPretest {
                 }
             }
 
-            const { libraries: resolvedLibraries } = await DataPretest.#resolveLibraries( { main, filePath } )
+            const { libraries: resolvedLibraries } = await DataPretest.#resolveLibraries( { main } )
             libraries = resolvedLibraries
 
             const routeNames = Object.keys( main[ 'tools' ] === undefined ? {} : main[ 'tools' ] )
@@ -1342,100 +1340,51 @@ class DataPretest {
     }
 
 
-    static async #resolveLibraries( { main, filePath } ) {
-        const libraries = {}
-
+    static async #resolveLibraries( { main } ) {
         const requiredLibraries = main[ 'requiredLibraries' ] === undefined ? [] : main[ 'requiredLibraries' ]
-        if( requiredLibraries.length > 0 ) {
-            const { resolveBase } = DataPretest.#resolveLibraryBase()
-            const baseRequire = createRequire( join( resolveBase, 'index.js' ) )
-            const schemaRequire = filePath ? createRequire( resolve( filePath ) ) : baseRequire
-            const { allowedRequire } = await DataPretest.#allowedLibrariesRequire()
-            const unresolved = []
-
-            await requiredLibraries
-                .reduce( ( promise, lib ) => promise.then( async () => {
-                    const loaded = await DataPretest.#loadOneLibrary( { lib, allowedRequire, baseRequire, schemaRequire } )
-                    if( loaded[ 'status' ] === true ) {
-                        libraries[ lib ] = loaded[ 'module' ]
-                    } else {
-                        unresolved.push( lib )
-                    }
-                } ), Promise.resolve() )
-
-            if( unresolved.length > 0 ) {
-                throw new Error( `LIB-RESOLVE: required libraries not resolvable: ${unresolved.join( ', ' )}` )
-            }
+        if( requiredLibraries.length === 0 ) {
+            return { libraries: {} }
         }
+
+        // Same gate as `flowmcp call`: core resolves packages ONLY from the allowed-libraries
+        // folder and decides Node built-ins by its own fixed list. Neither the grading package
+        // nor the schema folder is a source — a library is admitted by being installed there.
+        const { allowedLibrariesBase } = await DataPretest.#allowedLibrariesBase()
+        const { libraries } = await LibraryLoader.resolveExternal( {
+            requiredLibraries,
+            resolveBases: [ allowedLibrariesBase ],
+            installHintBase: allowedLibrariesBase
+        } )
 
         return { libraries }
     }
 
 
-    static async #loadOneLibrary( { lib, allowedRequire, baseRequire, schemaRequire } ) {
-        // Honor the allowed-libraries store FIRST, then the
-        // grading package base, then the schema dir — mirroring core LibraryLoader's
-        // [allowed-libraries -> CLI -> schema] chain. Without this, a schema whose
-        // requiredLibraries live only in ~/.flowmcp/allowed-libraries (better-sqlite3,
-        // @duckdb/node-api, geo-* toolkits) is unresolvable here, LIB-RESOLVE throws,
-        // and the pretest silently falls back to a raw HTTP fetch (a false 403 for
-        // local executeRequest tools).
-        const requires = [ allowedRequire, baseRequire, schemaRequire ]
-            .filter( ( req ) => req !== null && req !== undefined )
+    // The allowed-libraries folder, determined exactly like the CLI does:
+    // ~/.flowmcp/config.json -> allowedLibrariesPath (`~`-relative or absolute), else the
+    // documented default ~/.flowmcp/allowed-libraries. An unreadable config fails loud
+    // (the caller reports it as DPT-004).
+    static async #allowedLibrariesBase() {
+        const globalConfigDir = join( homedir(), '.flowmcp' )
+        const defaultBase = join( globalConfigDir, 'allowed-libraries' )
+        const configPath = join( globalConfigDir, 'config.json' )
 
-        const attempt = await requires
-            .reduce( async ( accPromise, req ) => {
-                const acc = await accPromise
-                if( acc[ 'status' ] === true ) {
-                    return acc
-                }
-                try {
-                    const resolvedPath = req.resolve( lib )
-                    try {
-                        const mod = await import( pathToFileURL( resolvedPath ).href )
-                        return { status: true, module: mod.default === undefined ? mod : mod.default }
-                    } catch( importErr ) {
-                        const mod = req( lib )
-                        return { status: true, module: mod.default === undefined ? mod : mod.default }
-                    }
-                } catch( resolveErr ) {
-                    return acc
-                }
-            }, Promise.resolve( { status: false, module: null } ) )
-
-        return attempt
-    }
-
-
-    static #resolveLibraryBase() {
-        const here = dirname( fileURLToPath( import.meta.url ) )
-        const resolveBase = join( here, '..' )
-        return { resolveBase }
-    }
-
-
-    // Resolve the allowed-libraries store so the data-pretest
-    // can load a schema's requiredLibraries from the SAME place `flowmcp call`
-    // does. Reads ~/.flowmcp/config.json -> allowedLibrariesPath (a `~`-relative
-    // or absolute dir that holds node_modules). Fail-soft: any problem returns
-    // null and the resolver just falls back to the grading + schema bases.
-    static async #allowedLibrariesRequire() {
-        try {
-            const configPath = join( homedir(), '.flowmcp', 'config.json' )
-            if( existsSync( configPath ) === false ) { return { allowedRequire: null } }
-            const raw = await readFile( configPath, 'utf8' )
-            const config = JSON.parse( raw )
-            const configured = config[ 'allowedLibrariesPath' ]
-            if( typeof configured !== 'string' || configured.length === 0 ) { return { allowedRequire: null } }
-            const expanded = configured.startsWith( '~' )
-                ? join( homedir(), configured.slice( 1 ) )
-                : configured
-            if( existsSync( join( expanded, 'node_modules' ) ) === false ) { return { allowedRequire: null } }
-            const allowedRequire = createRequire( join( expanded, 'index.js' ) )
-            return { allowedRequire }
-        } catch( error ) {
-            return { allowedRequire: null }
+        if( existsSync( configPath ) === false ) {
+            return { allowedLibrariesBase: defaultBase }
         }
+
+        const raw = await readFile( configPath, 'utf8' )
+        const configured = JSON.parse( raw )[ 'allowedLibrariesPath' ]
+
+        if( typeof configured !== 'string' || configured.length === 0 ) {
+            return { allowedLibrariesBase: defaultBase }
+        }
+
+        const allowedLibrariesBase = configured.startsWith( '~' )
+            ? join( homedir(), configured.slice( 1 ) )
+            : configured
+
+        return { allowedLibrariesBase }
     }
 
 

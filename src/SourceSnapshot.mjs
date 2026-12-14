@@ -21,7 +21,8 @@
 
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
-import { pathToFileURL } from 'node:url'
+
+import { ScannedImport } from 'flowmcp'
 
 import { HashGenerator, HASH_REGEX } from './HashGenerator.mjs'
 
@@ -103,8 +104,7 @@ class SourceSnapshot {
 
         const expectedHash = parsed.hash
 
-        const fileUrl = pathToFileURL( snapshotPath ).href
-        const importResult = await SourceSnapshot.#dynamicImport( { fileUrl } )
+        const importResult = await SourceSnapshot.#dynamicImport( { filePath: snapshotPath } )
         if( importResult.errors.length > 0 ) {
             return { valid: false, expectedHash, actualHash: null, errors: importResult.errors }
         }
@@ -213,10 +213,12 @@ class SourceSnapshot {
     }
 
 
-    static async #dynamicImport( { fileUrl } ) {
+    // A snapshot is schema code: core scans it before import(), so a file with a forbidden
+    // pattern is reported (SNP-005) and never executed.
+    static async #dynamicImport( { filePath } ) {
         try {
-            const mod = await import( fileUrl )
-            return { module: mod, errors: [] }
+            const { module } = await ScannedImport.load( { filePath, profile: 'schema' } )
+            return { module, errors: [] }
         } catch( error ) {
             return { module: null, errors: [ `SNP-005: Dynamic import failed: ${error.message}` ] }
         }
