@@ -19,12 +19,13 @@
  * NO SILENT DEFAULTS. Static methods only, object params, object returns.
  */
 
-import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises'
+import { readFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { join, dirname, basename } from 'node:path'
 
 import { ScannedImport } from 'flowmcp'
 
 import { HashGenerator, HASH_REGEX } from './HashGenerator.mjs'
+import { SafeFile } from './SafeFile.mjs'
 
 
 // B2 primitive grammar: <name>--<YYYY-MM-DDTHH-MM-SSZ>--<hash8>.mjs
@@ -67,7 +68,10 @@ class SourceSnapshot {
         const snapshotFilename = `${schemaName}--${ts}--${schemaHash}.mjs`
         const snapshotPath = join( schemaDir, snapshotFilename )
 
-        await writeFile( snapshotPath, sourceContent.content, 'utf-8' )
+        const { errors: createErrors } = await SafeFile.create( { path: snapshotPath, content: sourceContent.content } )
+        if( createErrors.length > 0 ) {
+            return { snapshotPath, created: false, errors: createErrors }
+        }
         return { snapshotPath, created: true, errors: [] }
     }
 

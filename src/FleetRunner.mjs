@@ -32,9 +32,10 @@
  * NO SILENT DEFAULTS. Static methods only, object params, object returns.
  */
 
-import { readFile, mkdir, writeFile, rename } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 
+import { SafeFile } from './SafeFile.mjs'
 import { Grading } from './Grading.mjs'
 import { PreConditionCheck } from './PreConditionCheck.mjs'
 
@@ -420,13 +421,11 @@ class FleetRunner {
                 return
             }
 
-            const targetPath = FleetRunner.#buildSinglePath( {
-                outputBase, ns, tool, area, personaSlug
-            } )
-            FleetRunner.#assertUnderGradingData( { path: targetPath, outputBase } )
-
-            await FleetRunner.#writeGradingJson( {
-                targetPath, gradingJson: response.gradingJson
+            const { targetPath } = await FleetRunner.#writeGradingJson( {
+                buildPath: () => FleetRunner.#buildSinglePath( { outputBase, ns, tool, area, personaSlug } ),
+                outputBase,
+                gradingJson: response.gradingJson,
+                attempt: 1
             } )
 
             summary.areas[ area ] = { status: 'ok', path: targetPath }
@@ -550,13 +549,11 @@ class FleetRunner {
                 return
             }
 
-            const targetPath = FleetRunner.#buildSelectionPath( {
-                outputBase, selectionId, area, personaSlug
-            } )
-            FleetRunner.#assertUnderGradingData( { path: targetPath, outputBase } )
-
-            await FleetRunner.#writeGradingJson( {
-                targetPath, gradingJson: response.gradingJson
+            const { targetPath } = await FleetRunner.#writeGradingJson( {
+                buildPath: () => FleetRunner.#buildSelectionPath( { outputBase, selectionId, area, personaSlug } ),
+                outputBase,
+                gradingJson: response.gradingJson,
+                attempt: 1
             } )
 
             summary.areas[ areaKey ] = { status: 'ok', path: targetPath, skillId }
@@ -680,16 +677,24 @@ class FleetRunner {
     }
 
 
-    static async #writeGradingJson( { targetPath, gradingJson } ) {
+    static async #writeGradingJson( { buildPath, outputBase, gradingJson, attempt } ) {
         if( gradingJson === undefined || gradingJson === null ) {
             throw new Error( 'FLEET-006: gradingJson missing in skill response' )
         }
-        const folder = dirname( targetPath )
-        await mkdir( folder, { recursive: true } )
-        const tmpPath = `${targetPath}.tmp`
+        const targetPath = buildPath()
+        FleetRunner.#assertUnderGradingData( { path: targetPath, outputBase } )
+        await mkdir( dirname( targetPath ), { recursive: true } )
         const payload = JSON.stringify( gradingJson, null, 4 )
-        await writeFile( tmpPath, payload, 'utf-8' )
-        await rename( tmpPath, targetPath )
+        const { errors } = await SafeFile.create( { path: targetPath, content: payload } )
+        if( errors.length === 0 ) {
+            return { targetPath }
+        }
+        const taken = errors[ 0 ].startsWith( 'SFE-003' )
+        if( taken === false || attempt >= 3 ) {
+            throw new Error( `FLEET-009: grading write failed: ${errors.join( '; ' )}` )
+        }
+        await new Promise( ( done ) => setTimeout( done, 1000 - ( Date.now() % 1000 ) + 5 ) )
+        return FleetRunner.#writeGradingJson( { buildPath, outputBase, gradingJson, 'attempt': attempt + 1 } )
     }
 }
 

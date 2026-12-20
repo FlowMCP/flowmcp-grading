@@ -55,7 +55,7 @@
  * No for/while loops.
  */
 
-import { readFile, writeFile, mkdir, readdir, rename } from 'node:fs/promises'
+import { readFile, mkdir, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve, dirname } from 'node:path'
 import { homedir } from 'node:os'
@@ -63,6 +63,7 @@ import { homedir } from 'node:os'
 import { FlowMCP, LibraryLoader, SkillValidator, SelectionValidator } from 'flowmcp'
 
 import { HashGenerator } from './HashGenerator.mjs'
+import { SafeFile } from './SafeFile.mjs'
 
 
 const VERSION = '1.0.0'
@@ -723,7 +724,8 @@ class DataPretest {
                 error: entry[ 'error' ] === undefined ? null : entry[ 'error' ],
                 response: DataPretest.#parseResponse( { output: entry[ 'output' ] } )
             }
-            await writeFile( join( toolDir, `test-${next}.json` ), JSON.stringify( fileBody, null, 4 ) + '\n', 'utf-8' )
+            const { errors } = await SafeFile.replace( { path: join( toolDir, `test-${next}.json` ), content: JSON.stringify( fileBody, null, 4 ) + '\n' } )
+            if( errors.length > 0 ) { throw new Error( errors.join( '; ' ) ) }
         } ), Promise.resolve() )
 
         // Stale-test cleanup — when a re-run produces FEWER tests for a tool than a
@@ -744,13 +746,15 @@ class DataPretest {
                 const trashDir = join( gradingDataDir, '.trash', `stale-tests-${stamp}`, namespace, schemaFile, tool )
                 await mkdir( trashDir, { recursive: true } )
                 await stale.reduce( ( inner, entry ) => inner.then( async () => {
-                    await rename( join( toolDir, entry.name ), join( trashDir, entry.name ) )
+                    const { errors } = await SafeFile.move( { from: join( toolDir, entry.name ), to: join( trashDir, entry.name ) } )
+                    if( errors.length > 0 ) { throw new Error( errors.join( '; ' ) ) }
                 } ), Promise.resolve() )
             } ), Promise.resolve() )
 
         await mkdir( schemaFileDir, { recursive: true } )
         const summaryPath = join( schemaFileDir, 'summary.json' )
-        await writeFile( summaryPath, JSON.stringify( summary, null, 4 ) + '\n', 'utf-8' )
+        const { errors: summaryErrors } = await SafeFile.replace( { path: summaryPath, content: JSON.stringify( summary, null, 4 ) + '\n' } )
+        if( summaryErrors.length > 0 ) { throw new Error( summaryErrors.join( '; ' ) ) }
 
         return { schemaFileDir, summaryPath }
     }

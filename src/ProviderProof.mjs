@@ -17,17 +17,19 @@
  *     preservation is explicit (read existing, carry non-null), never a silent
  *     merge.
  *
- * grade.json is the ONLY artifact this producer writes — atomic tmp+rename.
+ * grade.json is the ONLY artifact this producer writes, through SafeFile.replace
+ * (previous file kept as a numbered backup, then exclusive tmp+rename).
  * Schema `.mjs` files, island snapshots and `_gradings/` are never touched.
  *
  * Module reads NO .env. NO SILENT DEFAULTS. Static methods, object params,
  * object returns. No network, no interactive prompt — headless / env-free.
  */
 
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises'
+import { readFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { VALID_BLOCKED_REASONS } from './Grading.mjs'
+import { SafeFile } from './SafeFile.mjs'
 
 
 const PROOF_VERSION = 1
@@ -204,16 +206,15 @@ class ProviderProof {
 
 
     /**
-     * #writeProofOverwritable — grade.json is the SINGLE overwritable artifact
-     * this producer writes. Atomic tmp+rename. No schema/island file is touched.
+     * #writeProofOverwritable — grade.json is the SINGLE replaceable artifact
+     * this producer writes. SafeFile keeps the previous proof as a numbered
+     * backup first. No schema/island file is touched.
      */
     static async #writeProofOverwritable( { path, proof } ) {
         try {
             await mkdir( join( path, '..' ), { recursive: true } )
-            const tmpPath = `${path}.tmp-${process.pid}`
-            await writeFile( tmpPath, JSON.stringify( proof, null, 4 ), 'utf-8' )
-            await rename( tmpPath, path )
-            return { errors: [] }
+            const { errors } = await SafeFile.replace( { path, content: JSON.stringify( proof, null, 4 ) } )
+            return { errors: errors.map( ( e ) => `PRF-008: proof write failed: ${e}` ) }
         } catch( error ) {
             return { errors: [ `PRF-008: proof write failed: ${error.message}` ] }
         }

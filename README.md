@@ -206,8 +206,18 @@ status. It replaces the v1 phase-status files and the Kanban contract.
 
 `index.json` has two distinct parts:
 
-- **Live rollup** — recomputed on every rebuild by `RebuildIndex`. It is the **only overwritable
-  artifact** in the island; the underlying grading entries and snapshots are never overwritten.
+- **Live rollup** — recomputed on every rebuild by `RebuildIndex`. It is a **replaceable
+  artifact**; the underlying grading entries and snapshots are never overwritten.
+
+**File safety.** Every file write goes through `SafeFile`. A replaceable file (`index.json`,
+`grade.json`, the pretest `summary.json` and `test-<n>.json`) is first kept as
+`<file>.backup-<NNN>-<UTC>` by an exclusive hard link; the new content is written exclusively
+under a unique temporary name and then takes the target name. If the backup cannot be made, the
+file is not replaced (`SFE-002`); something that is not a regular file is never replaced
+(`SFE-001`). Grading entries, snapshots, skill files and exports are only created where nothing
+exists (`SFE-003`); a grading entry that meets a file with the same name in the same second waits
+for the next second instead of replacing it. Stale pretest files move to `.trash/` without ever
+replacing a file there.
 - **Frozen `lockSnapshot`** — written exactly once at grading start and preserved byte-for-byte by
   every later rebuild. It is the point-in-time pin of the member set (`selectionId`,
   `selectionVersion`, `selectionHash`, `generatedAt`, and per member

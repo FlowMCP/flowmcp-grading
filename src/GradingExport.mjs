@@ -19,9 +19,10 @@
  * object returns.
  */
 
-import { readFile, writeFile, mkdir, readdir, stat, access } from 'node:fs/promises'
+import { readFile, mkdir, readdir, stat, access } from 'node:fs/promises'
 import { join } from 'node:path'
 
+import { SafeFile } from './SafeFile.mjs'
 import { RebuildIndex } from './RebuildIndex.mjs'
 
 
@@ -61,7 +62,10 @@ class GradingExport {
         await mkdir( exportDir, { recursive: true } )
 
         const indexExportPath = join( exportDir, INDEX_FILENAME )
-        await writeFile( indexExportPath, JSON.stringify( indexRead.index, null, 4 ), 'utf-8' )
+        const { errors: indexErrors } = await SafeFile.create( { path: indexExportPath, content: JSON.stringify( indexRead.index, null, 4 ) } )
+        if( indexErrors.length > 0 ) {
+            return { ...empty, flow, errors: indexErrors }
+        }
 
         const schemaExports = []
         if( includeSchemas === true && flow === 'namespace' ) {
@@ -114,7 +118,8 @@ class GradingExport {
 
                 const cleanName = `${parsed[ 1 ]}.mjs`
                 const outPath = join( schemasOutDir, cleanName )
-                await writeFile( outPath, content.content, 'utf-8' )
+                const created = await SafeFile.create( { path: outPath, content: content.content } )
+                if( created.errors.length > 0 ) { created.errors.forEach( ( e ) => errors.push( e ) ); return }
                 schemaExports.push( { schemaName, sourceSnapshot: resolved.file, exportPath: outPath } )
             }, Promise.resolve() )
 

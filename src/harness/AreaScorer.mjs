@@ -24,11 +24,12 @@
  * NO SILENT DEFAULTS. Static methods only, object params, object returns.
  */
 
-import { mkdir, writeFile, rename } from 'node:fs/promises'
+import { mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { Grading } from '../Grading.mjs'
+import { SafeFile } from '../SafeFile.mjs'
 
 
 const VALID_SCORE_ENUMS = [ 'pass', 'fail', 'stale', 'n/a' ]
@@ -319,9 +320,10 @@ class AreaScorer {
         }
 
         await mkdir( dirname( targetPath ), { recursive: true } )
-        const tmpPath = `${targetPath}.tmp`
-        await writeFile( tmpPath, JSON.stringify( entry, null, 4 ), 'utf-8' )
-        await rename( tmpPath, targetPath )
+        const { errors: createErrors } = await SafeFile.create( { path: targetPath, content: JSON.stringify( entry, null, 4 ) } )
+        if( createErrors.length > 0 ) {
+            return { path: targetPath, written: false, errors: createErrors.map( ( e ) => `ASC-010: NO-OVERWRITE — ${e}` ) }
+        }
 
         return { path: targetPath, written: true, errors: [] }
     }

@@ -18,10 +18,11 @@
  * object returns.
  */
 
-import { writeFile, mkdir, readdir } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { HashGenerator } from './HashGenerator.mjs'
+import { SafeFile } from './SafeFile.mjs'
 
 
 const SKILL_NAME_REGEX = /^[A-Za-z][A-Za-z0-9_-]*$/
@@ -126,7 +127,10 @@ class InlineSkillNormalizer {
         const ts = InlineSkillNormalizer.#timestamp()
         const filename = `${skillName}--${ts}--${hash}.mjs`
         const path = join( skillDir, filename )
-        await writeFile( path, fileBody, 'utf-8' )
+        const { errors: createErrors } = await SafeFile.create( { path, content: fileBody } )
+        if( createErrors.length > 0 ) {
+            return { record: null, errors: createErrors }
+        }
 
         return {
             record: InlineSkillNormalizer.#record( { skillName, hash, path, sourcePath, bodyKey, skipped: false } ),

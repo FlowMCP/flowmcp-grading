@@ -34,8 +34,10 @@
  * NO SILENT DEFAULTS. Static methods only, object params, object returns.
  */
 
-import { readFile, writeFile, mkdir, stat } from 'node:fs/promises'
+import { readFile, mkdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+
+import { SafeFile } from './SafeFile.mjs'
 
 
 const INDEX_VERSION = 1
@@ -87,7 +89,10 @@ class ProjectIndex {
         }
 
         await mkdir( projectDir, { recursive: true } )
-        await writeFile( indexFilePath, JSON.stringify( index, null, 4 ), 'utf-8' )
+        const { errors: createErrors } = await SafeFile.create( { path: indexFilePath, content: JSON.stringify( index, null, 4 ) } )
+        if( createErrors.length > 0 ) {
+            return { index: null, indexPath: indexFilePath, created: false, errors: createErrors }
+        }
 
         return { index, indexPath: indexFilePath, created: true, errors: [] }
     }
@@ -134,9 +139,12 @@ class ProjectIndex {
         const written = Object.assign( {}, index, { updatedAt: new Date().toISOString() } )
 
         await mkdir( projectDir, { recursive: true } )
-        await writeFile( indexFilePath, JSON.stringify( written, null, 4 ), 'utf-8' )
+        const { backup, errors: replaceErrors } = await SafeFile.replace( { path: indexFilePath, content: JSON.stringify( written, null, 4 ) } )
+        if( replaceErrors.length > 0 ) {
+            return { indexPath: indexFilePath, index: null, backup, errors: replaceErrors }
+        }
 
-        return { indexPath: indexFilePath, index: written, errors: [] }
+        return { indexPath: indexFilePath, index: written, backup, errors: [] }
     }
 
 

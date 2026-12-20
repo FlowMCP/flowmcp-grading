@@ -393,6 +393,11 @@ describe( 'FleetRunner — v2: 11 areas, per-skill, harness', () => {
         expect( result.selectionGrading.skills[ 'crypto-entry' ] ).toEqual( [
             'selection-skills-L1', 'selection-skills-L2', 'selection-skills-L3'
         ] )
+
+        // Every per-skill grading is its own file; none replaced another written in the same second.
+        const written = ( await readdir( join( gradingDataRoot, 'selection' ), { recursive: true } ) )
+            .filter( ( name ) => /selection-skills-L\d.*\.json$/.test( name ) )
+        expect( written.length ).toBe( 6 )
     } )
 
     test( 'harness=claude-code is threaded into every skillInvoker payload', async () => {

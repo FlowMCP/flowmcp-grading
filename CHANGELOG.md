@@ -6,6 +6,18 @@ All notable changes to `flowmcp-grading` are documented here.
 
 ### Fixed
 
+- **No file is replaced without a copy (#83)** — new `SafeFile` (`replace`, `create`, `move`,
+  codes `SFE-001` to `SFE-004`). `RebuildIndex`, `ProviderProof`, `ProjectIndex.write` and
+  `DataPretest` keep the previous file as `<file>.backup-<NNN>-<UTC>` before they replace it;
+  temporary files are written exclusively under unique names instead of the fixed `.tmp` /
+  `.tmp-<pid>` names. `ProjectIndex.init`, `SourceSnapshot`, `InlineSkillNormalizer`,
+  `GradingExport` and `AreaScorer` only create a file where nothing exists. Stale pretest files
+  move to `.trash/` without replacing anything there.
+- **Per-skill gradings no longer replace each other** — `FleetRunner` wrote gradings with
+  tmp+rename; two skills graded in the same second got the same file name and the second grading
+  silently replaced the first. A grading entry is now only created; on a name taken in the same
+  second it waits for the next second (at most three tries, then `FLEET-009`).
+
 - **Pretest builds handlers the way core does** — `DataPretest` no longer calls a schema's
   `handlers` factory itself to discover route names. Route names come from `main.tools`, and
   `FlowMCP.createHandlers` receives `main` and the new `run( { resourcesFolder } )` parameter,

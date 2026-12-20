@@ -246,13 +246,19 @@ describe( 'G6a — No free writing (ProviderProof.write, atomic single writer)',
         expect( proof.monitoring ).toEqual( { githubIssue: null, boardColumn: null } )
     } )
 
-    test( 'PASS — a re-write touches ONLY grade.json (still exactly one file, atomic)', async () => {
+    test( 'PASS — a re-write replaces grade.json and keeps the previous file as one numbered backup', async () => {
         const providerDir = await mkdtemp( join( tempRoot, 'prov-rewrite-' ) )
         await ProviderProof.write( { namespaceIndex: namespaceIndex(), providerDir } )
+        const before = await readFile( join( providerDir, 'grade.json' ), 'utf-8' )
         const second = await ProviderProof.write( { namespaceIndex: namespaceIndex(), providerDir } )
         expect( second.status ).toBe( true )
-        const entries = await readdir( providerDir )
-        expect( entries ).toEqual( [ 'grade.json' ] )
+        const entries = ( await readdir( providerDir ) ).sort()
+        expect( entries.length ).toBe( 2 )
+        expect( entries[ 0 ] ).toBe( 'grade.json' )
+        expect( entries[ 1 ] ).toMatch( /^grade\.json\.backup-001-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z$/ )
+        expect( entries.every( ( name ) => name.includes( '.tmp' ) === false ) ).toBe( true )
+        const backup = await readFile( join( providerDir, entries[ 1 ] ), 'utf-8' )
+        expect( backup ).toBe( before )
     } )
 
     test( 'REJECT — an invalid namespaceIndex is refused (no write, explicit error)', async () => {

@@ -225,6 +225,28 @@ const ERROR_CODE_TABLE = Object.freeze( {
             message: 'Source file not readable: {path}'
         } )
     } ),
+    SFE: Object.freeze( {
+        'SFE-001': Object.freeze( {
+            code: 'SFE-001',
+            severity: 'ERROR',
+            message: 'Not a regular file, it is never replaced: {path}'
+        } ),
+        'SFE-002': Object.freeze( {
+            code: 'SFE-002',
+            severity: 'ERROR',
+            message: 'Backup could not be created ({reason}); {path} was not replaced'
+        } ),
+        'SFE-003': Object.freeze( {
+            code: 'SFE-003',
+            severity: 'ERROR',
+            message: 'Target already exists, a new file is only created where nothing exists: {path}'
+        } ),
+        'SFE-004': Object.freeze( {
+            code: 'SFE-004',
+            severity: 'ERROR',
+            message: 'Write failed for {path}: {reason}'
+        } )
+    } ),
     PRT: Object.freeze( {
         'PRT-001': Object.freeze( {
             code: 'PRT-001',
@@ -593,7 +615,7 @@ const ERROR_CODE_TABLE = Object.freeze( {
 
 
 const CODE_FORMAT_REGEX = /^[A-Z]{2,3}(-WARN|-INFO)?-(\d{3}|S\d)$/
-const VALID_PREFIXES = [ 'GRD', 'SCO', 'VET', 'HSH', 'SNP', 'PRT', 'LCK', 'PRE', 'SEL', 'BMP', 'SCN', 'ABT', 'NA', 'DPT', 'RLV', 'ADG', 'TID' ]
+const VALID_PREFIXES = [ 'GRD', 'SCO', 'VET', 'HSH', 'SNP', 'SFE', 'PRT', 'LCK', 'PRE', 'SEL', 'BMP', 'SCN', 'ABT', 'NA', 'DPT', 'RLV', 'ADG', 'TID' ]
 const VALID_SEVERITIES = [ 'ERROR', 'WARNING', 'INFO' ]
 
 

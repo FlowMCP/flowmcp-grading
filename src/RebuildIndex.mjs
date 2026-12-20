@@ -7,7 +7,8 @@
  * grading entry per _gradings/ (resolveLatest), build the 5-status rollup tree
  * (tool -> schema -> namespace / member -> selection) and write index.json.
  *
- * index.json is the ONLY overwritable artifact: it is derived and 100%
+ * index.json is the ONLY replaceable artifact (the previous file is kept as a
+ * numbered backup by SafeFile before it is replaced): it is derived and 100%
  * reproducible from the underlying grading entries + snapshots, which are NEVER
  * overwritten. The live rollup is recomputed on every rebuild; the frozen
  * `lockSnapshot` is written ONCE at grading start and PRESERVED byte-for-byte by
@@ -25,9 +26,10 @@
  * object returns.
  */
 
-import { readFile, writeFile, mkdir, readdir, stat, rename } from 'node:fs/promises'
+import { readFile, mkdir, readdir, stat } from 'node:fs/promises'
 import { join, basename } from 'node:path'
 
+import { SafeFile } from './SafeFile.mjs'
 import { SelectionLockfile } from './SelectionLockfile.mjs'
 import { Grading } from './Grading.mjs'
 
@@ -1049,16 +1051,15 @@ class RebuildIndex {
 
 
     /**
-     * #writeIndexOverwritable — index.json is the SINGLE overwritable artifact.
-     * Atomic tmp+rename. Source gradings/snapshots are never touched.
+     * #writeIndexOverwritable — index.json is the SINGLE replaceable artifact.
+     * SafeFile keeps the previous index as <file>.backup-<NNN>-<UTC> first.
+     * Source gradings/snapshots are never touched.
      */
     static async #writeIndexOverwritable( { path, index } ) {
         try {
             await mkdir( join( path, '..' ), { recursive: true } )
-            const tmpPath = `${path}.tmp-${process.pid}`
-            await writeFile( tmpPath, JSON.stringify( index, null, 4 ), 'utf-8' )
-            await rename( tmpPath, path )
-            return { errors: [] }
+            const { errors } = await SafeFile.replace( { path, content: JSON.stringify( index, null, 4 ) } )
+            return { errors: errors.map( ( e ) => `IDX-008: index write failed: ${e}` ) }
         } catch( error ) {
             return { errors: [ `IDX-008: index write failed: ${error.message}` ] }
         }
