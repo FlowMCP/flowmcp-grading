@@ -68,7 +68,7 @@ describe( 'DataPretest — infrastructure errors are not cached', () => {
     test( 'an infra-failed tool persists NO test-N.json (cache-miss next run)', async () => {
         fetchQueue = [ infraFail(), infraFail() ]
 
-        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main: mainWithTests( { count: 2 } ), gradingDataDir: tempRoot } )
+        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main: mainWithTests( { count: 2 } ), gradingDataDir: tempRoot, requestTimeout: 5000 } )
 
         expect( out.ok ).toBe( false )
         // summary.json reflects this run, but NO per-test cache file was written.
@@ -82,7 +82,7 @@ describe( 'DataPretest — infrastructure errors are not cached', () => {
     test( 'a real HTTP failure (5xx) IS persisted — it is the API verdict, not infra', async () => {
         fetchQueue = [ httpFail(), httpFail() ]
 
-        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main: mainWithTests( { count: 2 } ), gradingDataDir: tempRoot } )
+        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main: mainWithTests( { count: 2 } ), gradingDataDir: tempRoot, requestTimeout: 5000 } )
 
         const testsDir = join( out.schemaDir, 'tools', 'getBalance', 'tests' )
         const files = existsSync( testsDir ) ? await readdir( testsDir ) : []

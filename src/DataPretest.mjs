@@ -17,6 +17,10 @@
  *   static async run( { ... } ) -> { ok, passedDownloadable, required,
  *       payloadPath, payloadHash, results, stopReason, errors }
  *
+ * Time limit: run and runTypedTests require requestTimeout (whole milliseconds,
+ * no default). It is handed to every FlowMCP.fetch; a tool that does not answer
+ * in time fails with a timeout message instead of holding the run open.
+ *
  * Persistence (the caller passes gradingDataDir, the grading-data root):
  *   per-test  -> grading-data/providers/<namespace>/<schema>/tools/<tool>/tests/test-N.json
  *   summary   -> grading-data/providers/<namespace>/<schema>/summary.json
@@ -246,10 +250,11 @@ class DataPretest {
         minWorkingTests = DEFAULT_MIN_WORKING_TESTS,
         dryRun = false,
         force = false,
-        throttleMs = 0
+        throttleMs = 0,
+        requestTimeout
     } ) {
         const { status, messages } = DataPretest.#validationRun( {
-            namespace, toolName, main, gradingDataDir, minWorkingTests
+            namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout
         } )
         if( !status ) {
             return {
@@ -337,7 +342,8 @@ class DataPretest {
                     serverParams,
                     sharedLists,
                     fullOutput: true,
-                    throttleMs
+                    throttleMs,
+                    requestTimeout
                 } )
 
             const classified = DataPretest.#classifyResults( { rawResults: typedRun[ 'results' ] } )
@@ -982,12 +988,12 @@ class DataPretest {
     static async #executeTestResilient( {
         typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
         serverParams = {}, sharedLists = {}, fullOutput = false,
-        maxRetries = 3, baseDelayMs = 600
+        maxRetries = 3, baseDelayMs = 600, requestTimeout
     } ) {
         const attempt = async ( n ) => {
             const result = await DataPretest.#executeTest( {
                 typedTest, schemaMain, handlerMap, resourceHandlerMap, libraries,
-                serverParams, sharedLists, fullOutput
+                serverParams, sharedLists, fullOutput, requestTimeout
             } )
             if( result[ 'status' ] === true ) { return result }
             if( n >= maxRetries ) { return result }
@@ -1004,7 +1010,7 @@ class DataPretest {
     // { status, error, output, durationMs, primitive } — never throws.
     static async #executeTest( {
         typedTest, schemaMain, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
-        serverParams = {}, sharedLists = {}, fullOutput = false
+        serverParams = {}, sharedLists = {}, fullOutput = false, requestTimeout
     } ) {
         const startedAt = Date.now()
         const primitive = typedTest[ 'primitive' ]
@@ -1019,7 +1025,8 @@ class DataPretest {
                     handlerMap,
                     userParams,
                     serverParams,
-                    routeName
+                    routeName,
+                    timeout: requestTimeout
                 } )
 
                 const { status, messages, dataAsString } = fetchResult
@@ -1144,7 +1151,7 @@ class DataPretest {
 
     static async #runTypedTests( {
         main, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
-        serverParams = {}, sharedLists = {}, fullOutput = false, throttleMs = 0
+        serverParams = {}, sharedLists = {}, fullOutput = false, throttleMs = 0, requestTimeout
     } ) {
         const typedTests = DataPretest.#getAllTestsTyped( { main } )
 
@@ -1164,7 +1171,8 @@ class DataPretest {
                     libraries,
                     serverParams,
                     sharedLists,
-                    fullOutput
+                    fullOutput,
+                    requestTimeout
                 } )
 
                 const testCase = typedTest[ 'test' ] === undefined ? {} : typedTest[ 'test' ]
@@ -1212,10 +1220,13 @@ class DataPretest {
     // throttleMs defaults to 0 for the on-demand primitive view.
     static async runTypedTests( {
         main, schemaSource = null, handlerMap = {}, resourceHandlerMap = {}, libraries = {},
-        serverParams = {}, sharedLists = {}, fullOutput = false
+        serverParams = {}, sharedLists = {}, fullOutput = false, requestTimeout
     } ) {
+        if( requestTimeout === undefined || requestTimeout === null ) {
+            throw new Error( 'DPT-001: Required field missing: requestTimeout' )
+        }
         return await DataPretest.#runTypedTests( {
-            main, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, fullOutput
+            main, handlerMap, resourceHandlerMap, libraries, serverParams, sharedLists, fullOutput, requestTimeout
         } )
     }
 
@@ -1444,7 +1455,7 @@ class DataPretest {
     }
 
 
-    static #validationRun( { namespace, toolName, main, gradingDataDir, minWorkingTests } ) {
+    static #validationRun( { namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout } ) {
         const messages = []
         const struct = { status: false, messages }
 
@@ -1453,7 +1464,8 @@ class DataPretest {
             [ 'toolName', toolName, 'string' ],
             [ 'gradingDataDir', gradingDataDir, 'string' ],
             [ 'main', main, 'object' ],
-            [ 'minWorkingTests', minWorkingTests, 'number' ]
+            [ 'minWorkingTests', minWorkingTests, 'number' ],
+            [ 'requestTimeout', requestTimeout, 'number' ]
         ]
 
         pairs

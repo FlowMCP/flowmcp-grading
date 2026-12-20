@@ -128,7 +128,7 @@ describe( 'DataPretest typed-test extraction + happy path', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( true )
@@ -175,7 +175,7 @@ describe( 'DataPretest abort rule', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -198,7 +198,7 @@ describe( 'DataPretest abort rule', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( true )
@@ -229,7 +229,7 @@ describe( 'DataPretest abort rule', () => {
             namespace: 'etherscan',
             toolName: 'multi',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.passedDownloadable ).toBe( 3 )
@@ -247,7 +247,7 @@ describe( 'DataPretest abort rule', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
             minWorkingTests: 1
         } )
 
@@ -270,7 +270,7 @@ describe( 'DataPretest HTTP-4xx / empty-data rules', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -292,7 +292,7 @@ describe( 'DataPretest HTTP-4xx / empty-data rules', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -309,7 +309,7 @@ describe( 'DataPretest HTTP-4xx / empty-data rules', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
             serverParams: {}
         } )
 
@@ -340,7 +340,7 @@ describe( 'DataPretest HTTP-4xx / empty-data rules', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
             serverParams: { ETHERSCAN_API_KEY: 'present-key-value' }
         } )
 
@@ -358,7 +358,7 @@ describe( 'DataPretest HTTP-4xx / empty-data rules', () => {
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
             serverParams: { KEY_A: 'present' }
         } )
 
@@ -383,7 +383,7 @@ describe( 'DataPretest structural primitives (real v4 validation, F10/P1)', () =
             namespace: 'demo',
             toolName: 'demoFamily',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -408,7 +408,7 @@ describe( 'DataPretest structural primitives (real v4 validation, F10/P1)', () =
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         // the downloadable tool itself passes its Bar=2 ...
@@ -433,7 +433,7 @@ describe( 'DataPretest structural primitives (real v4 validation, F10/P1)', () =
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( true )
@@ -453,7 +453,7 @@ describe( 'DataPretest structural primitives (real v4 validation, F10/P1)', () =
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -475,7 +475,7 @@ describe( 'DataPretest on-disk layout (readable: per-tool numbered tests + summa
             namespace: 'layoutns',
             toolName: 'prices',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
         expect( out.ok ).toBe( true )
 
@@ -547,7 +547,7 @@ describe( 'DataPretest F26 key-hygiene (no request, no API key on disk)', () => 
             toolName: 'getBalance',
             main,
             serverParams: { ETHERSCAN_API_KEY: secret },
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
         expect( out.ok ).toBe( true )
 
@@ -585,7 +585,7 @@ describe( 'DataPretest input validation', () => {
         const out = await DataPretest.run( {
             namespace: 'x',
             main: { namespace: 'x' },
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
         expect( out.ok ).toBe( false )
         expect( out.stopReason ).toBe( 'invalid-input' )
@@ -611,7 +611,7 @@ describe( 'DataPretest dryRun (no persist)', () => {
             namespace: dryNs,
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
             dryRun: true
         } )
 
@@ -649,7 +649,7 @@ describe( 'DataPretest dryRun (no persist)', () => {
             namespace: saveNs,
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.saved ).toBe( true )
@@ -671,7 +671,7 @@ describe( 'DataPretest PRD-013 parameterless detection + own Bar=1 class', () =>
             namespace: 'mudab',
             toolName: 'getStations',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( true )
@@ -692,7 +692,7 @@ describe( 'DataPretest PRD-013 parameterless detection + own Bar=1 class', () =>
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -720,7 +720,7 @@ describe( 'DataPretest PRD-013 parameterless detection + own Bar=1 class', () =>
             namespace: 'demo',
             toolName: 'demoFamily',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         // The 0-test tool appears with its own class instead of vanishing.
@@ -758,7 +758,7 @@ describe( 'DataPretest PRD-015 broken-test HTTP status + duplicate detection', (
             namespace: 'boldsystems',
             toolName: 'executeQuery',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         expect( out.ok ).toBe( false )
@@ -793,7 +793,7 @@ describe( 'DataPretest PRD-015 broken-test HTTP status + duplicate detection', (
             namespace: 'etherscan',
             toolName: 'getBalance',
             main,
-            gradingDataDir: tempRoot
+            gradingDataDir: tempRoot, requestTimeout: 5000
         } )
 
         // Duplicate is flagged and counted once: only 1 working -> below Bar=2.
@@ -817,14 +817,14 @@ describe( 'DataPretest read-cache (PRD-2.1)', () => {
             successFetch( { result: '190021' } ),
             successFetch( { result: '77310' } )
         ]
-        const first = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir } )
+        const first = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000 } )
         expect( first.ok ).toBe( true )
         expect( first.fromCache ).toBe( false )
         expect( fetchMock ).toHaveBeenCalledTimes( 3 )
 
         fetchMock.mockClear()
         fetchQueue = []
-        const second = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir } )
+        const second = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000 } )
         expect( second.fromCache ).toBe( true )
         expect( fetchMock ).toHaveBeenCalledTimes( 0 )
         expect( second.ok ).toBe( true )
@@ -841,11 +841,11 @@ describe( 'DataPretest read-cache (PRD-2.1)', () => {
         const main = makeMainWithToolTests( { count: 3 } )
 
         fetchQueue = [ successFetch( { result: 'a' } ), successFetch( { result: 'b' } ), successFetch( { result: 'c' } ) ]
-        await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir } )
+        await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000 } )
 
         fetchMock.mockClear()
         fetchQueue = [ successFetch( { result: 'x' } ), successFetch( { result: 'y' } ), successFetch( { result: 'z' } ) ]
-        const forced = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, force: true } )
+        const forced = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000, force: true } )
         expect( forced.fromCache ).toBe( false )
         expect( fetchMock ).toHaveBeenCalledTimes( 3 )
         expect( forced.ok ).toBe( true )
@@ -857,7 +857,7 @@ describe( 'DataPretest read-cache (PRD-2.1)', () => {
         const dir = await mkdtemp( join( tmpdir(), 'datapretest-miss-' ) )
         const main = makeMainWithToolTests( { count: 2 } )
         fetchQueue = [ successFetch( { result: '1' } ), successFetch( { result: '2' } ) ]
-        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir } )
+        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000 } )
         expect( out.fromCache ).toBe( false )
         expect( fetchMock ).toHaveBeenCalledTimes( 2 )
         await rm( dir, { recursive: true, force: true } )
@@ -871,7 +871,7 @@ describe( 'DataPretest optional throttle (PRD-2.3)', () => {
         const main = makeMainWithToolTests( { count: 2 } )
         fetchQueue = [ successFetch( { result: '1' } ), successFetch( { result: '2' } ) ]
         const started = Date.now()
-        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, throttleMs: 20 } )
+        const out = await DataPretest.run( { namespace: 'etherscan', toolName: 'getBalance', main, gradingDataDir: dir, requestTimeout: 5000, throttleMs: 20 } )
         const elapsed = Date.now() - started
         expect( out.ok ).toBe( true )
         expect( fetchMock ).toHaveBeenCalledTimes( 2 )

@@ -68,6 +68,39 @@ beforeEach( () => {
 } )
 
 
+describe( 'DataPretest — time limit per tool call (required, no default)', () => {
+    test( 'runTypedTests refuses a missing requestTimeout', async () => {
+        await expect( DataPretest.runTypedTests( { main: { namespace: 'sample', tools: {} } } ) )
+            .rejects.toThrow( 'DPT-001: Required field missing: requestTimeout' )
+    } )
+
+
+    test( 'runTypedTests hands the limit to every tool call', async () => {
+        fetchQueue = [ successFetch( { result: '1' } ) ]
+        const main = { namespace: 'sample', tools: { getOne: { tests: [ { _description: 't1', id: '1' } ] } } }
+
+        await DataPretest.runTypedTests( { requestTimeout: 1234, main } )
+
+        expect( fetchMock ).toHaveBeenCalledTimes( 1 )
+        expect( fetchMock.mock.calls[ 0 ][ 0 ][ 'timeout' ] ).toBe( 1234 )
+    } )
+
+
+    test( 'run refuses a missing requestTimeout before any call', async () => {
+        const dir = await mkdtemp( join( tmpdir(), 'dpt-timeout-' ) )
+        const main = { namespace: 'sample', tools: { getOne: { tests: [ { _description: 't1', id: '1' } ] } } }
+
+        const out = await DataPretest.run( { namespace: 'sample', toolName: 'getOne', main, gradingDataDir: dir } )
+        await rm( dir, { recursive: true, force: true } )
+
+        expect( out.ok ).toBe( false )
+        expect( out.stopReason ).toBe( 'invalid-input' )
+        expect( out.errors ).toContain( 'DPT-001: Required field missing: requestTimeout' )
+        expect( fetchMock ).not.toHaveBeenCalled()
+    } )
+} )
+
+
 describe( 'DataPretest.runTypedTests — aggregation (F20 consolidated runner)', () => {
     test( 'collects typed results + builds byPrimitive summary (all PASS)', async () => {
         fetchQueue = [ successFetch( { result: '1' } ) ]
@@ -80,7 +113,7 @@ describe( 'DataPretest.runTypedTests — aggregation (F20 consolidated runner)',
             prompts: [ { name: 'pr', tests: [ { _description: 'pr-t' } ] } ]
         }
 
-        const { results, summary } = await DataPretest.runTypedTests( { main } )
+        const { results, summary } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         expect( results.length ).toBe( 4 )
         expect( summary.overall ).toBe( 'PASS' )
@@ -102,7 +135,7 @@ describe( 'DataPretest.runTypedTests — aggregation (F20 consolidated runner)',
             }
         }
 
-        const { results, summary } = await DataPretest.runTypedTests( { main } )
+        const { results, summary } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         expect( results.length ).toBe( 2 )
         expect( summary.overall ).toBe( 'FAIL' )
@@ -114,7 +147,7 @@ describe( 'DataPretest.runTypedTests — aggregation (F20 consolidated runner)',
         fetchQueue = [ successFetch( { result: '1' } ) ]
         const main = { namespace: 'agg/ns', tools: { getOne: { tests: [ { _description: 't' } ] } } }
 
-        const { results } = await DataPretest.runTypedTests( { main } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         const r = results[ 0 ]
         expect( r.primitive ).toBe( 'tool' )
@@ -124,7 +157,7 @@ describe( 'DataPretest.runTypedTests — aggregation (F20 consolidated runner)',
 
 
     test( 'empty main produces zero results, overall PASS, empty byPrimitive', async () => {
-        const { results, summary } = await DataPretest.runTypedTests( { main: { namespace: 'empty/ns' } } )
+        const { results, summary } = await DataPretest.runTypedTests( { requestTimeout: 5000,main: { namespace: 'empty/ns' } } )
 
         expect( results.length ).toBe( 0 )
         expect( summary.overall ).toBe( 'PASS' )
@@ -157,7 +190,7 @@ describe( 'DataPretest.runTypedTests — v4 primitive extraction (5 primitives)'
             prompts: [ { name: 'p1', tests: [ { _description: 'p-test', topic: 'A' } ] } ]
         }
 
-        const { results } = await DataPretest.runTypedTests( { main } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         // 1 tool + 4 resource (2+2) + 1 skill + 1 prompt = 7
         expect( results.length ).toBe( 7 )
@@ -178,7 +211,7 @@ describe( 'DataPretest.runTypedTests — v4 primitive extraction (5 primitives)'
     test( 'auto-generates one implicit structural test for a skill without explicit tests', async () => {
         const main = { namespace: 'frictiontest', skills: [ { name: 'demo', content: 'Demo skill' } ] }
 
-        const { results } = await DataPretest.runTypedTests( { main } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         expect( results.length ).toBe( 1 )
         expect( results[ 0 ].primitive ).toBe( 'skill' )
@@ -200,7 +233,7 @@ describe( 'DataPretest.runTypedTests — v4 primitive extraction (5 primitives)'
             }
         }
 
-        const { results } = await DataPretest.runTypedTests( { main } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         const selectionMembers = results.filter( ( r ) => r.primitive === 'selection-member' )
         const inlineSkills = results.filter( ( r ) => r.primitive === 'skill' )
@@ -217,14 +250,14 @@ describe( 'DataPretest.runTypedTests — output capture (preview vs full)', () =
 
     test( 'truncates output to a 200-char preview by default', async () => {
         fetchQueue = [ successFetch( { result: bigResult } ) ]
-        const { results } = await DataPretest.runTypedTests( { main: makeMain() } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main: makeMain() } )
         expect( results[ 0 ].output.length ).toBe( 200 )
     } )
 
 
     test( 'returns full untruncated output when fullOutput=true', async () => {
         fetchQueue = [ successFetch( { result: bigResult } ) ]
-        const { results } = await DataPretest.runTypedTests( { main: makeMain(), fullOutput: true } )
+        const { results } = await DataPretest.runTypedTests( { requestTimeout: 5000,main: makeMain(), fullOutput: true } )
         expect( results[ 0 ].output.length ).toBeGreaterThan( 200 )
         expect( results[ 0 ].output ).toContain( bigResult )
     } )
@@ -239,7 +272,7 @@ describe( 'DataPretest F20 pass semantics (4xx never PASS, empty never PASS, dat
         fetchQueue = [ { status: false, messages: [ 'HTTP 400: Bad Request' ], dataAsString: null } ]
         const main = { namespace: 'x/ns', tools: { t: { tests: [ { _description: 'a' } ] } } }
 
-        const { results, summary } = await DataPretest.runTypedTests( { main } )
+        const { results, summary } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         expect( results[ 0 ].status ).toBe( false )
         expect( summary.overall ).toBe( 'FAIL' )
@@ -250,7 +283,7 @@ describe( 'DataPretest F20 pass semantics (4xx never PASS, empty never PASS, dat
         fetchQueue = [ successFetch( { result: 'real-data' } ) ]
         const main = { namespace: 'x/ns', tools: { t: { tests: [ { _description: 'a' } ] } } }
 
-        const { summary } = await DataPretest.runTypedTests( { main } )
+        const { summary } = await DataPretest.runTypedTests( { requestTimeout: 5000,main } )
 
         expect( summary.overall ).toBe( 'PASS' )
     } )
@@ -266,7 +299,7 @@ describe( 'DataPretest F20 pass semantics (4xx never PASS, empty never PASS, dat
         const main = { namespace: 'x', requiredServerParams: [], tools: { t: { tests: [ { _description: 'a' }, { _description: 'b' } ] } } }
         const tempRoot = await mkdtemp( join( tmpdir(), 'dpt-runner-' ) )
 
-        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main, gradingDataDir: tempRoot } )
+        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main, gradingDataDir: tempRoot, requestTimeout: 5000 } )
 
         expect( out.ok ).toBe( false )
         expect( out.passedDownloadable ).toBe( 0 )

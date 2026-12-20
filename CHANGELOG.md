@@ -4,6 +4,13 @@ All notable changes to `flowmcp-grading` are documented here.
 
 ## Unreleased
 
+### Changed (BREAKING)
+
+- **Every pretest call has a time limit** — `DataPretest.run` and `DataPretest.runTypedTests`
+  require `requestTimeout` (whole milliseconds, no default) and hand it to every `FlowMCP.fetch`
+  (flowmcp-core pinned to 5e3fa86). A missing value is `DPT-001`; a tool that does not answer in
+  time fails its test with `Timeout: no answer within <n> ms` instead of holding the whole run.
+
 ### Fixed
 
 - **No file is replaced without a copy (#83)** — new `SafeFile` (`replace`, `create`, `move`,

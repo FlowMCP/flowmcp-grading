@@ -57,7 +57,7 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
 
     test( 'never calls the factory itself (no trial call)', async () => {
         const handlersFn = jest.fn( () => ( {} ) )
-        await DataPretest.run( { namespace: 'x', toolName: 't', main: createMain(), handlersFn, resourcesFolder: '/srv/res', gradingDataDir: tempRoot, force: true } )
+        await DataPretest.run( { namespace: 'x', toolName: 't', main: createMain(), handlersFn, resourcesFolder: '/srv/res', gradingDataDir: tempRoot, requestTimeout: 5000, force: true } )
 
         expect( handlersFn ).not.toHaveBeenCalled()
         expect( createHandlersMock ).toHaveBeenCalledTimes( 1 )
@@ -69,7 +69,7 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
     test( 'passes main, the resources folder and the route names from main.tools to core', async () => {
         const main = createMain()
         const handlersFn = () => ( {} )
-        await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn, resourcesFolder: '/srv/res', gradingDataDir: tempRoot, force: true } )
+        await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn, resourcesFolder: '/srv/res', gradingDataDir: tempRoot, requestTimeout: 5000, force: true } )
 
         const [ [ args ] ] = createHandlersMock.mock.calls
         expect( args.main ).toBe( main )
@@ -83,7 +83,7 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
 
     test( 'a coded failure of the factory is reported as DPT-004, never swallowed', async () => {
         createHandlersMock.mockImplementationOnce( () => { throw new Error( 'ENVM-043: resources folder not provided by the loader (absolute path expected)' ) } )
-        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main: createMain(), handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
+        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main: createMain(), handlersFn: () => ( {} ), gradingDataDir: tempRoot, requestTimeout: 5000, force: true } )
 
         expect( out.errors.some( ( message ) => message.startsWith( 'DPT-004' ) && message.includes( 'ENVM-043' ) ) ).toBe( true )
 
@@ -95,7 +95,7 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
     // core's list is refused (SEC020) and never handed to the factory.
     test( 'refuses a forbidden Node built-in in requiredLibraries (SEC020) before the factory runs', async () => {
         const main = { ...createMain(), requiredLibraries: [ 'child_process' ] }
-        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
+        const out = await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, requestTimeout: 5000, force: true } )
 
         expect( out.errors.some( ( message ) => message.startsWith( 'DPT-004' ) && message.includes( 'SEC020' ) ) ).toBe( true )
         expect( createHandlersMock ).not.toHaveBeenCalled()
@@ -106,7 +106,7 @@ describe( 'DataPretest — handler factory with an environment manager', () => {
 
     test( 'hands an allowed Node built-in to the factory', async () => {
         const main = { ...createMain(), requiredLibraries: [ 'zlib' ] }
-        await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, force: true } )
+        await DataPretest.run( { namespace: 'x', toolName: 't', main, handlersFn: () => ( {} ), gradingDataDir: tempRoot, requestTimeout: 5000, force: true } )
 
         const [ [ args ] ] = createHandlersMock.mock.calls
         expect( typeof args.libraries[ 'zlib' ].inflateRaw ).toBe( 'function' )
