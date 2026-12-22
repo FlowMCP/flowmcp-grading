@@ -251,10 +251,11 @@ class DataPretest {
         dryRun = false,
         force = false,
         throttleMs = 0,
-        requestTimeout
+        requestTimeout,
+        redact = null
     } ) {
         const { status, messages } = DataPretest.#validationRun( {
-            namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout
+            namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout, redact
         } )
         if( !status ) {
             return {
@@ -508,6 +509,7 @@ class DataPretest {
         const persisted = ( dryRun === true || fromCache === true )
             ? { schemaFileDir: cache.schemaFileDir === undefined ? null : cache.schemaFileDir, summaryPath: cache.summaryPath === undefined ? null : cache.summaryPath }
             : await DataPretest.#persist( {
+                redact,
                 gradingDataDir,
                 namespace,
                 schemaFile: toolName,
@@ -695,7 +697,7 @@ class DataPretest {
     // Each test file is self-describing through the real API response plus the
     // HTTP status. The request is NEVER persisted (F26) — it would carry the
     // interpolated {{KEY}} server params and leak API keys onto disk.
-    static async #persist( { gradingDataDir, namespace, schemaFile, results, summary } ) {
+    static async #persist( { redact, gradingDataDir, namespace, schemaFile, results, summary } ) {
         const schemaFileDir = join( gradingDataDir, 'providers', namespace, schemaFile )
 
         const downloadable = results
@@ -730,7 +732,8 @@ class DataPretest {
                 error: entry[ 'error' ] === undefined ? null : entry[ 'error' ],
                 response: DataPretest.#parseResponse( { output: entry[ 'output' ] } )
             }
-            const { errors } = await SafeFile.replace( { path: join( toolDir, `test-${next}.json` ), content: JSON.stringify( fileBody, null, 4 ) + '\n' } )
+            const { text: testText } = DataPretest.#redacted( { redact, text: JSON.stringify( fileBody, null, 4 ) + '\n' } )
+            const { errors } = await SafeFile.replace( { path: join( toolDir, `test-${next}.json` ), content: testText } )
             if( errors.length > 0 ) { throw new Error( errors.join( '; ' ) ) }
         } ), Promise.resolve() )
 
@@ -759,10 +762,21 @@ class DataPretest {
 
         await mkdir( schemaFileDir, { recursive: true } )
         const summaryPath = join( schemaFileDir, 'summary.json' )
-        const { errors: summaryErrors } = await SafeFile.replace( { path: summaryPath, content: JSON.stringify( summary, null, 4 ) + '\n' } )
+        const { text: summaryText } = DataPretest.#redacted( { redact, text: JSON.stringify( summary, null, 4 ) + '\n' } )
+        const { errors: summaryErrors } = await SafeFile.replace( { path: summaryPath, content: summaryText } )
         if( summaryErrors.length > 0 ) { throw new Error( summaryErrors.join( '; ' ) ) }
 
         return { schemaFileDir, summaryPath }
+    }
+
+
+    // Redaction hook of the caller: every text written to the island passes through it,
+    // so stored secrets that a tool echoes back never reach disk. Without a hook the
+    // text is written unchanged.
+    static #redacted( { redact, text } ) {
+        if( redact === null ) { return { text } }
+        const { text: redactedText } = redact( { text } )
+        return { text: redactedText }
     }
 
 
@@ -1455,7 +1469,7 @@ class DataPretest {
     }
 
 
-    static #validationRun( { namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout } ) {
+    static #validationRun( { namespace, toolName, main, gradingDataDir, minWorkingTests, requestTimeout, redact } ) {
         const messages = []
         const struct = { status: false, messages }
 
@@ -1486,6 +1500,10 @@ class DataPretest {
                     messages.push( `DPT-002: Type mismatch for field ${key}: expected object, got ${Array.isArray( value ) ? 'array' : typeof value}` )
                 }
             } )
+
+        if( redact !== null && typeof redact !== 'function' ) {
+            messages.push( `DPT-002: Type mismatch for field redact: expected function or null, got ${typeof redact}` )
+        }
 
         if( messages.length > 0 ) {
             return struct

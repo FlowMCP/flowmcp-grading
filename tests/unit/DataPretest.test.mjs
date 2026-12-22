@@ -161,6 +161,48 @@ describe( 'DataPretest typed-test extraction + happy path', () => {
         const t3 = JSON.parse( await readFile( join( out.schemaDir, 'tools', 'getBalance', 'tests', 'test-3.json' ), 'utf-8' ) )
         expect( t3.test ).toBe( 3 )
     } )
+
+
+    test( 'redact hook: a stored value echoed by the API never reaches test-N.json or summary.json', async () => {
+        fetchQueue = [
+            successFetch( { result: 'echo sample-stored-value-0001' } ),
+            successFetch( { result: 'plain 190021' } ),
+            successFetch( { result: 'plain 77310' } )
+        ]
+        const main = makeMainWithToolTests( { count: 3 } )
+        const redact = ( { text } ) => ( { text: text.split( 'sample-stored-value-0001' ).join( '[redacted:SAMPLE_TOKEN]' ) } )
+
+        const out = await DataPretest.run( {
+            namespace: 'etherscan',
+            toolName: 'getBalance',
+            main,
+            gradingDataDir: tempRoot, requestTimeout: 5000,
+            redact
+        } )
+
+        const files = await readdir( join( out.schemaDir, 'tools', 'getBalance', 'tests' ) )
+        const written = await Promise.all( files.map( ( name ) => readFile( join( out.schemaDir, 'tools', 'getBalance', 'tests', name ), 'utf-8' ) ) )
+        const summary = await readFile( out.summaryPath, 'utf-8' )
+        expect( out.ok ).toBe( true )
+        expect( written.join( '\n' ) ).toContain( '[redacted:SAMPLE_TOKEN]' )
+        expect( written.join( '\n' ) ).not.toContain( 'sample-stored-value-0001' )
+        expect( summary ).not.toContain( 'sample-stored-value-0001' )
+    } )
+
+
+    test( 'redact hook: anything but a function or null is refused with DPT-002', async () => {
+        const out = await DataPretest.run( {
+            namespace: 'etherscan',
+            toolName: 'getBalance',
+            main: makeMainWithToolTests( { count: 3 } ),
+            gradingDataDir: tempRoot, requestTimeout: 5000,
+            redact: 'not a function'
+        } )
+
+        expect( out.ok ).toBe( false )
+        expect( out.stopReason ).toBe( 'invalid-input' )
+        expect( out.errors.join( ' ' ) ).toContain( 'DPT-002: Type mismatch for field redact' )
+    } )
 } )
 
 

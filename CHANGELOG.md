@@ -4,6 +4,13 @@ All notable changes to `flowmcp-grading` are documented here.
 
 ## Unreleased
 
+### Added
+
+- **Redaction hook for the island** — `DataPretest.run` takes an optional `redact` function
+  `( { text } ) => ( { text } )`. Every `test-N.json` and `summary.json` passes through it before
+  it is written, so a stored secret that a tool echoes back never reaches disk. Anything but a
+  function or `null` is `DPT-002`.
+
 ### Changed (BREAKING)
 
 - **Every pretest call has a time limit** — `DataPretest.run` and `DataPretest.runTypedTests`
